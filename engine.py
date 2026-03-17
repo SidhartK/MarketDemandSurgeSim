@@ -323,3 +323,75 @@ def run_simulation(config: SimConfig) -> SimResult:
         config=config,
         ground_truth_price=ground_truth_price,
     )
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Run the Market Demand Surge Simulator and print results."
+    )
+    parser.add_argument("--ground-truth-logit", type=float, default=0.0)
+    parser.add_argument("--n-sharps", type=int, default=10)
+    parser.add_argument("--sharp-to-square-ratio", type=float, default=0.5)
+    parser.add_argument("--ci-half-width-mu", type=float, default=1.0)
+    parser.add_argument("--sharp-noise-std", type=float, default=0.3)
+    parser.add_argument("--square-noise-std", type=float, default=1.5)
+    parser.add_argument("--exchange-method", choices=["A", "B"], default="A")
+    parser.add_argument("--method-b-noise-std", type=float, default=0.1)
+    parser.add_argument("--bias-value", type=float, default=0.0)
+    parser.add_argument("--bias-pct", type=float, default=0.0)
+    parser.add_argument("--random-seed", type=int, default=42)
+    args = parser.parse_args()
+
+    config = SimConfig(
+        ground_truth_logit=args.ground_truth_logit,
+        n_sharps=args.n_sharps,
+        sharp_to_square_ratio=args.sharp_to_square_ratio,
+        ci_half_width_mu=args.ci_half_width_mu,
+        sharp_noise_std=args.sharp_noise_std,
+        square_noise_std=args.square_noise_std,
+        exchange_method=args.exchange_method,
+        method_b_noise_std=args.method_b_noise_std,
+        bias_value=args.bias_value,
+        bias_pct=args.bias_pct,
+        random_seed=args.random_seed,
+    )
+
+    result = run_simulation(config)
+
+    print(f"\n{'='*60}")
+    print(f"  Ground truth price : {result.ground_truth_price:.6f}")
+    print(f"  Exchange method    : {config.exchange_method}")
+    print(f"  Total trades       : {len(result.trades)}")
+    n_squares = math.ceil(config.n_sharps / config.sharp_to_square_ratio)
+    n_sharps_filled = sum(1 for t in result.trades if t.trader_type == "sharp")
+    n_squares_filled = sum(1 for t in result.trades if t.trader_type == "square")
+    print(f"  Sharp fill rate    : {n_sharps_filled}/{config.n_sharps}")
+    print(f"  Square fill rate   : {n_squares_filled}/{n_squares}")
+    print(f"{'='*60}")
+
+    if result.trades:
+        print(f"\n{'Timestamp':<12}{'Type':<10}{'Side':<8}{'Price':>10}  {'Bid':>10}  {'Ask':>10}")
+        print("-" * 60)
+        for t in result.trades:
+            print(
+                f"{t.timestamp:<12}{t.trader_type:<10}{t.side:<8}"
+                f"{t.price:>10.6f}  {t.exchange_bid:>10.6f}  {t.exchange_ask:>10.6f}"
+            )
+    else:
+        print("\n  No trades executed with these parameters.")
+        print("  Try --bias-value 3.0 --bias-pct 1.0 to generate trades.")
+
+    print(f"\n{'Group':<12}{'Realized P&L':>16}{'MTM P&L':>14}{'Net Pos':>10}{'Buys':>8}{'Sells':>8}")
+    print("-" * 68)
+    for group in ("exchange", "sharps", "squares"):
+        p = result.pnl[group]
+        print(
+            f"{group:<12}{p.realized_pnl:>+16.6f}{p.mark_to_market_pnl:>+14.6f}"
+            f"{p.net_position:>10}{p.n_buys:>8}{p.n_sells:>8}"
+        )
