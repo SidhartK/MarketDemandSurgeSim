@@ -1,0 +1,4 @@
+plotly
+polars
+numpy
+marimo
